@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手势切水果 - 多模式版</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+        #container { 
+            position: relative; 
+            width: 100vw; 
+            height: 100vh; 
+        }
+        #overlay { 
+            position: absolute; 
+            top: 20px; 
+            left: 20px; 
+            z-index: 10; 
+            pointer-events: none; 
+            background: rgba(0,0,0,0.7);
+            padding: 20px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        #score {
+            font-size: 32px;
+            font-weight: bold;
+            color: #4ade80;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        #instructions {
+            font-size: 16px;
+            color: #e5e7eb;
+            line-height: 1.4;
+        }
+        #mode-indicator {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #4ade80;
+            font-weight: bold;
+        }
+        #video { 
+            position: absolute; 
+            right: 20px; 
+            bottom: 20px; 
+            width: 320px; 
+            height: 240px; 
+            z-index: 5; 
+            border: 3px solid #4ade80;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            background: #000;
+            display: none;
+        }
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        #startScreen h1 { 
+            font-size: 4em; 
+            background: linear-gradient(45deg, #4ade80, #06b6d4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 30px;
+            text-shadow: 0 0 30px rgba(74, 222, 128, 0.5);
+        }
+        #startScreen p { 
+            font-size: 1.3em; 
+            margin: 15px 0;
+            color: #e5e7eb;
+        }
+        .btn {
+            margin-top: 40px;
+            padding: 18px 50px;
+            font-size: 1.8em;
+            background: linear-gradient(45deg, #4ade80, #06b6d4);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 10px 25px rgba(74, 222, 128, 0.3);
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 35px rgba(74, 222, 128, 0.4);
+        }
+        .mode-btn {
+            margin: 10px;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            background: linear-gradient(45deg, #6b7280, #4b5563);
+            border: 2px solid transparent;
+            border-radius: 25px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        .mode-btn:hover {
+            background: linear-gradient(45deg, #4ade80, #06b6d4);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(74, 222, 128, 0.3);
+        }
+        .mode-btn.selected {
+            background: linear-gradient(45deg, #4ade80, #06b6d4);
+            border-color: #fff;
+            box-shadow: 0 10px 30px rgba(74, 222, 128, 0.4);
+        }
+        #modeButtons {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin: 30px 0;
+        }
+        #error {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(239, 68, 68, 0.9);
+            padding: 25px;
+            border-radius: 15px;
+            z-index: 200;
+            display: none;
+            max-width: 400px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        #error p {
+            margin: 0 0 15px 0;
+            font-size: 16px;
+        }
+        .loading-spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: 4px solid #4ade80;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 15px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    
+    <!-- 摄像头画面 -->
+    <video id="video" autoplay muted></video>
+    
+    <!-- 信息覆盖层 -->
+    <div id="overlay">
+        <div id="score">得分: 0</div>
+        <div id="instructions">选择控制方式开始游戏</div>
+        <div id="mode-indicator">模式: 未选择</div>
+    </div>
+    
+    <!-- 开始界面 -->
+    <div id="startScreen">
+        <h1>🖐️ 手势切水果</h1>
+        <p>🎮 选择控制方式开始游戏</p>
+        <p>🍉 水果 +10分 | 💣 炸弹 -20分 | 💩 便便 -50分</p>
+        
+        <div id="modeButtons">
+            <button class="mode-btn" data-mode="mouse" onclick="selectMode('mouse')">
+                🖱️ 鼠标控制
+            </button>
+            <button class="mode-btn" data-mode="touch" onclick="selectMode('touch')">
+                👆 触屏控制
+            </button>
+            <button class="mode-btn" data-mode="gesture" onclick="selectMode('gesture')">
+                🖐️ 手势识别
+            </button>
+        </div>
+        
+        <button id="startBtn" class="btn" style="display: none;">开始游戏</button>
+        <div id="modeInfo" style="margin-top: 20px; font-size: 16px; color: #e5e7eb;"></div>
+    </div>
+
+    <!-- 错误提示 -->
+    <div id="error">
+        <p id="errorMessage"></p>
+        <button onclick="this.parentElement.style.display='none'" class="btn">关闭</button>
+    </div>
+
+    <script>
+        // --- 全局变量 ---
+        let scene, camera, renderer, score = 0, gameActive = false;
+        let fruits = [], lastFruitTime = 0;
+        let fingerTipX = 0, fingerTipY = 0;
+        let lastFingerX = 0, lastFingerY = 0;
+        let bladeTrail = [];
+        let audioContext, sliceSound, boomSound, poopSound;
+        let videoElement;
+        let controlMode = 'mouse'; // 'mouse', 'touch', 'gesture'
+        let hands, handCanvas, handCtx;
+
+        // --- 简化版3D渲染（不依赖Three.js） ---
+        class SimpleRenderer {
+            constructor() {
+                this.canvas = document.createElement('canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+                this.container = document.getElementById('container');
+                this.container.appendChild(this.canvas);
+                
+                window.addEventListener('resize', () => {
+                    this.canvas.width = window.innerWidth;
+                    this.canvas.height = window.innerHeight;
+                });
+            }
+            
+            clear() {
+                // 创建渐变背景
+                const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+                gradient.addColorStop(0, '#1e1b4b');
+                gradient.addColorStop(1, '#312e81');
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // 添加星星效果
+                for (let i = 0; i < 50; i++) {
+                    this.ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.random() + ')';
+                    this.ctx.fillRect(
+                        Math.random() * this.canvas.width,
+                        Math.random() * this.canvas.height,
+                        2, 2
+                    );
+                }
+            }
+            
+            drawSprite(x, y, size, text) {
+                this.ctx.save();
+                this.ctx.font = size + 'px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'middle';
+                this.ctx.fillStyle = '#fff';
+                this.ctx.shadowColor = 'rgba(0,0,0,0.5)';
+                this.ctx.shadowBlur = 10;
+                this.ctx.fillText(text, x, y);
+                this.ctx.restore();
+            }
+            
+            drawBladeTrail(trail) {
+                if (trail.length < 2) return;
+                
+                this.ctx.save();
+                this.ctx.lineCap = 'round';
+                this.ctx.lineJoin = 'round';
+                
+                for (let i = 1; i < trail.length; i++) {
+                    const point = trail[i];
+                    const prevPoint = trail[i - 1];
+                    const progress = i / trail.length;
+                    
+                    // 创建渐变效果
+                    const gradient = this.ctx.createLinearGradient(
+                        prevPoint.x, prevPoint.y, point.x, point.y
+                    );
+                    gradient.addColorStop(0, `rgba(255, 255, 255, ${progress * 0.3})`);
+                    gradient.addColorStop(0.5, `rgba(74, 222, 128, ${progress * 0.8})`);
+                    gradient.addColorStop(1, `rgba(255, 255, 255, ${progress * 0.5})`);
+                    
+                    this.ctx.strokeStyle = gradient;
+                    this.ctx.lineWidth = (1 - progress) * 8 + 2; // 渐变线条粗细
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(prevPoint.x, prevPoint.y);
+                    this.ctx.lineTo(point.x, point.y);
+                    this.ctx.stroke();
+                    
+                    // 添加发光效果
+                    this.ctx.shadowColor = '#4ade80';
+                    this.ctx.shadowBlur = 20 * progress;
+                    this.ctx.strokeStyle = `rgba(74, 222, 128, ${progress * 0.6})`;
+                    this.ctx.lineWidth = (1 - progress) * 4 + 1;
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(prevPoint.x, prevPoint.y);
+                    this.ctx.lineTo(point.x, point.y);
+                    this.ctx.stroke();
+                }
+                
+                this.ctx.restore();
+            }
+        }
+
+        // --- 初始化 ---
+        function init() {
+            try {
+                console.log('初始化游戏...');
+                
+                // 使用简化的渲染器
+                renderer = new SimpleRenderer();
+                
+                // 音效初始化
+                initAudio();
+                
+                // 获取视频元素
+                videoElement = document.getElementById('video');
+                
+                console.log('初始化完成');
+            } catch (error) {
+                showError('初始化失败: ' + error.message);
+            }
+        }
+
+        function initAudio() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                
+                // 切割音效
+                sliceSound = () => {
+                    const osc = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, audioContext.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(1500, audioContext.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.1, audioContext.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                    osc.connect(gain);
+                    gain.connect(audioContext.destination);
+                    osc.start();
+                    osc.stop(audioContext.currentTime + 0.2);
+                };
+
+                // 炸弹音效
+                boomSound = () => {
+                    const osc = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, audioContext.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(50, audioContext.currentTime + 0.5);
+                    gain.gain.setValueAtTime(0.2, audioContext.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.5);
+                    osc.connect(gain);
+                    gain.connect(audioContext.destination);
+                    osc.start();
+                    osc.stop(audioContext.currentTime + 0.5);
+                };
+
+                // 便便音效
+                poopSound = () => {
+                    const osc = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(200, audioContext.currentTime);
+                    osc.frequency.linearRampToValueAtTime(100, audioContext.currentTime + 0.3);
+                    gain.gain.setValueAtTime(0.15, audioContext.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.4);
+                    osc.connect(gain);
+                    gain.connect(audioContext.destination);
+                    osc.start();
+                    osc.stop(audioContext.currentTime + 0.4);
+                };
+            } catch (error) {
+                console.warn('音效初始化失败:', error);
+            }
+        }
+
+        // --- 创建物体 ---
+        function createFruit() {
+            const types = [
+                { text: '🍉', points: 10, type: 'fruit' },
+                { text: '🍎', points: 10, type: 'fruit' },
+                { text: '🍊', points: 10, type: 'fruit' },
+                { text: '🍋', points: 10, type: 'fruit' },
+                { text: '🍇', points: 10, type: 'fruit' },
+                { text: '🍑', points: 10, type: 'fruit' },
+                { text: '💣', points: -20, type: 'bomb' },
+                { text: '💩', points: -50, type: 'poop' }
+            ];
+            
+            const rand = Math.random();
+            let selected;
+            if (rand < 0.1) {
+                selected = types[6]; // 炸弹
+            } else if (rand < 0.2) {
+                selected = types[7]; // 便便
+            } else {
+                selected = types[Math.floor(Math.random() * 6)]; // 水果
+            }
+            
+            return {
+                x: Math.random() * renderer.canvas.width,
+                y: renderer.canvas.height + 100,
+                vx: (Math.random() - 0.5) * 0.8, // 更慢的水平速度
+                vy: -(12 + Math.random() * 4), // 适中的向上速度
+                size: 60 + Math.random() * 20,
+                ...selected,
+                gravity: 0.08 // 更慢的重力
+            };
+        }
+
+        // --- 游戏逻辑 ---
+
+        function startGame() {
+            try {
+                document.getElementById('startScreen').style.display = 'none';
+                gameActive = true;
+                score = 0;
+                updateScore();
+                
+                // 清除旧物体
+                fruits = [];
+                
+                // 初始化选定的控制方式
+                initControls();
+                
+                console.log('游戏开始，控制模式:', controlMode);
+            } catch (error) {
+                showError('游戏启动失败: ' + error.message);
+            }
+        }
+
+        function gameLoop(timestamp) {
+            requestAnimationFrame(gameLoop);
+
+            if (!gameActive) return;
+
+            try {
+                // 清屏
+                renderer.clear();
+
+                // 1. 更新水果位置
+                fruits = fruits.filter(fruit => {
+                    // 更新位置
+                    fruit.x += fruit.vx;
+                    fruit.y += fruit.vy;
+                    fruit.vy += fruit.gravity;
+                    
+                    // 绘制水果
+                    renderer.drawSprite(fruit.x, fruit.y, fruit.size, fruit.text);
+                    
+                    // 检查是否出界
+                    return fruit.y < renderer.canvas.height + 100;
+                });
+
+                // 2. 生成新水果 (进一步降低生成频率)
+                if (timestamp - lastFruitTime > 2500 + Math.random() * 2000) {
+                    lastFruitTime = timestamp;
+                    fruits.push(createFruit());
+                }
+
+                // 3. 检测切割
+                if (fingerTipX !== 0 && fingerTipY !== 0) {
+                    const screenX = fingerTipX * renderer.canvas.width;
+                    const screenY = fingerTipY * renderer.canvas.height;
+                    
+                    // 更新刀光轨迹
+                    if (lastFingerX !== 0 && lastFingerY !== 0) {
+                        const distance = Math.sqrt(
+                            Math.pow(screenX - lastFingerX, 2) + 
+                            Math.pow(screenY - lastFingerY, 2)
+                        );
+                        
+                        // 只有在手指移动时才添加轨迹点
+                        if (distance > 5) {
+                            bladeTrail.push({
+                                x: screenX,
+                                y: screenY,
+                                time: Date.now()
+                            });
+                            
+                            // 限制轨迹长度
+                            bladeTrail = bladeTrail.filter(point => 
+                                Date.now() - point.time < 300
+                            );
+                        }
+                    }
+                    
+                    // 绘制刀光轨迹
+                    if (bladeTrail.length > 1) {
+                        renderer.drawBladeTrail(bladeTrail);
+                    }
+                    
+                    // 绘制手指位置指示器
+                    renderer.ctx.fillStyle = 'rgba(74, 222, 128, 0.6)';
+                    renderer.ctx.beginPath();
+                    renderer.ctx.arc(screenX, screenY, 15, 0, Math.PI * 2);
+                    renderer.ctx.fill();
+                    
+                    // 绘制中心光点
+                    renderer.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                    renderer.ctx.beginPath();
+                    renderer.ctx.arc(screenX, screenY, 5, 0, Math.PI * 2);
+                    renderer.ctx.fill();
+                    
+                    // 记录当前位置
+                    lastFingerX = screenX;
+                    lastFingerY = screenY;
+
+                    // 检查碰撞
+                    fruits = fruits.filter(fruit => {
+                        const dx = fruit.x - screenX;
+                        const dy = fruit.y - screenY;
+                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        
+                        if (distance < fruit.size / 2 + 20) {
+                            // 切中了
+                            score = Math.max(0, score + fruit.points);
+                            updateScore();
+                            
+                            // 播放音效
+                            if (fruit.type === 'fruit' && sliceSound) {
+                                sliceSound();
+                            } else if (fruit.type === 'bomb' && boomSound) {
+                                boomSound();
+                            } else if (fruit.type === 'poop' && poopSound) {
+                                poopSound();
+                            }
+                            
+                            return false; // 移除水果
+                        }
+                        return true; // 保留水果
+                    });
+                } else {
+                    // 清空轨迹
+                    bladeTrail = [];
+                    lastFingerX = 0;
+                    lastFingerY = 0;
+                }
+
+            } catch (error) {
+                console.error('游戏循环错误:', error);
+            }
+        }
+
+        function updateScore() {
+            document.getElementById('score').textContent = `得分: ${score}`;
+            
+            // 根据得分改变颜色
+            const scoreElement = document.getElementById('score');
+            if (score >= 100) {
+                scoreElement.style.color = '#fbbf24';
+            } else if (score < 0) {
+                scoreElement.style.color = '#ef4444';
+            } else {
+                scoreElement.style.color = '#4ade80';
+            }
+        }
+
+        // --- 控制方式选择 ---
+
+        function selectMode(mode) {
+            controlMode = mode;
+            
+            // 更新按钮状态
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.remove('selected');
+            });
+            document.querySelector(`[data-mode="${mode}"]`).classList.add('selected');
+            
+            // 更新模式信息
+            const modeInfo = document.getElementById('modeInfo');
+            const startBtn = document.getElementById('startBtn');
+            
+            switch(mode) {
+                case 'mouse':
+                    modeInfo.innerHTML = '🖱️ 使用鼠标移动控制刀光';
+                    startBtn.style.display = 'block';
+                    updateModeIndicator('🖱️ 鼠标控制');
+                    break;
+                case 'touch':
+                    modeInfo.innerHTML = '👆 触屏滑动控制，支持多点触控';
+                    startBtn.style.display = 'block';
+                    updateModeIndicator('👆 触屏控制');
+                    break;
+                case 'gesture':
+                    modeInfo.innerHTML = '🖐️ 需要摄像头权限，使用食指手势控制<br><span style="color: #fbbf24;">⚠️ 注意：需要HTTPS环境</span>';
+                    startBtn.style.display = 'block';
+                    updateModeIndicator('🖐️ 手势识别');
+                    break;
+            }
+        }
+
+        function updateModeIndicator(text) {
+            document.getElementById('mode-indicator').textContent = `模式: ${text}`;
+        }
+
+        function initControls() {
+            // 移除之前的事件监听器
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('touchmove', handleTouchMove);
+            
+            switch(controlMode) {
+                case 'mouse':
+                    initMouseControl();
+                    break;
+                case 'touch':
+                    initTouchControl();
+                    break;
+                case 'gesture':
+                    initGestureControl();
+                    break;
+            }
+        }
+
+        function initMouseControl() {
+            document.addEventListener('mousemove', handleMouseMove);
+            document.getElementById('instructions').textContent = '快速滑动鼠标产生刀光切水果';
+        }
+
+        function handleMouseMove(event) {
+            if (gameActive) {
+                fingerTipX = event.clientX / window.innerWidth;
+                fingerTipY = event.clientY / window.innerHeight;
+            }
+        }
+
+        function initTouchControl() {
+            document.addEventListener('touchmove', handleTouchMove);
+            document.getElementById('instructions').textContent = '快速滑动手指产生刀光切水果';
+        }
+
+        function handleTouchMove(event) {
+            if (gameActive && event.touches.length > 0) {
+                event.preventDefault(); // 防止页面滚动
+                fingerTipX = event.touches[0].clientX / window.innerWidth;
+                fingerTipY = event.touches[0].clientY / window.innerHeight;
+            }
+        }
+
+        async function initGestureControl() {
+            document.getElementById('instructions').textContent = '正在初始化手势识别...';
+            
+            try {
+                // 检查是否为HTTPS环境
+                if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                    throw new Error('手势识别需要HTTPS环境');
+                }
+                
+                // 动态加载 MediaPipe 脚本
+                await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js');
+                await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+                
+                if (typeof Hands === 'undefined') {
+                    throw new Error('MediaPipe 加载失败');
+                }
+                
+                // 初始化摄像头和手部追踪
+                await setupHandTracking();
+                document.getElementById('instructions').textContent = '伸出食指，快速滑动切水果';
+                
+            } catch (error) {
+                console.error('手势识别初始化失败:', error);
+                document.getElementById('instructions').textContent = '手势识别失败，请选择其他模式';
+                showError('手势识别初始化失败: ' + error.message);
+            }
+        }
+
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = src;
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+
+        async function setupHandTracking() {
+            videoElement = document.getElementById('video');
+            videoElement.style.display = 'block';
+            
+            // 创建手部绘制画布
+            handCanvas = document.createElement('canvas');
+            handCanvas.width = 640;
+            handCanvas.height = 480;
+            handCtx = handCanvas.getContext('2d');
+            handCanvas.style.position = 'absolute';
+            handCanvas.style.right = '20px';
+            handCanvas.style.bottom = '20px';
+            handCanvas.style.width = '320px';
+            handCanvas.style.height = '240px';
+            handCanvas.style.border = '3px solid #4ade80';
+            handCanvas.style.borderRadius = '12px';
+            handCanvas.style.boxShadow = '0 10px 25px rgba(0,0,0,0.3)';
+            document.body.appendChild(handCanvas);
+            
+            hands = new Hands({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+            
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.3,
+                minTrackingConfidence: 0.3
+            });
+
+            hands.onResults(onHandResults);
+
+            // 启动摄像头
+            const camera = new Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({ image: videoElement });
+                },
+                width: 640,
+                height: 480
+            });
+            
+            await camera.start();
+        }
+
+        function onHandResults(results) {
+            if (handCtx) {
+                handCtx.clearRect(0, 0, handCanvas.width, handCanvas.height);
+                handCtx.save();
+                handCtx.scale(-1, 1);
+                handCtx.translate(-handCanvas.width, 0);
+                handCtx.drawImage(videoElement, 0, 0, handCanvas.width, handCanvas.height);
+                handCtx.restore();
+                
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const landmarks = results.multiHandLandmarks[0];
+                    
+                    // 绘制手部连接线
+                    handCtx.strokeStyle = '#00FF00';
+                    handCtx.lineWidth = 2;
+                    const connections = [
+                        [0, 1], [1, 2], [2, 3], [3, 4],
+                        [0, 5], [5, 6], [6, 7], [7, 8],
+                        [5, 9], [9, 10], [10, 11], [11, 12],
+                        [9, 13], [13, 14], [14, 15], [15, 16],
+                        [13, 17], [17, 18], [18, 19], [19, 20],
+                        [0, 17]
+                    ];
+                    
+                    connections.forEach(([start, end]) => {
+                        const startPoint = landmarks[start];
+                        const endPoint = landmarks[end];
+                        handCtx.beginPath();
+                        handCtx.moveTo(startPoint.x * handCanvas.width, startPoint.y * handCanvas.height);
+                        handCtx.lineTo(endPoint.x * handCanvas.width, endPoint.y * handCanvas.height);
+                        handCtx.stroke();
+                    });
+                    
+                    // 绘制关键点
+                    landmarks.forEach((landmark, index) => {
+                        handCtx.fillStyle = index === 8 ? '#FF0000' : '#00FF00';
+                        handCtx.beginPath();
+                        handCtx.arc(
+                            landmark.x * handCanvas.width, 
+                            landmark.y * handCanvas.height, 
+                            index === 8 ? 8 : 5,
+                            0, 
+                            2 * Math.PI
+                        );
+                        handCtx.fill();
+                    });
+                    
+                    // 获取食指指尖位置
+                    const indexTip = landmarks[8];
+                    fingerTipX = indexTip.x;
+                    fingerTipY = indexTip.y;
+                } else {
+                    fingerTipX = 0;
+                    fingerTipY = 0;
+                }
+            }
+        }
+
+        // --- 辅助函数 ---
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            document.getElementById('errorMessage').textContent = message;
+            errorDiv.style.display = 'block';
+            setTimeout(() => {
+                errorDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        // --- 启动 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            init();
+            
+            // 绑定开始按钮
+            document.getElementById('startBtn').addEventListener('click', startGame);
+            
+            // 音频上下文唤醒
+            document.getElementById('startBtn').addEventListener('click', () => {
+                if (audioContext && audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+            });
+
+            // 开始主循环
+            requestAnimationFrame(gameLoop);
+        });
+    </script>
+</body>
+</html>
