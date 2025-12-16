@@ -21,7 +21,7 @@
 
 ## 🚀 快速开始
 
-1. 访问在线版本：[https://你的用户名.github.io/fruit-ninja-game/](https://你的用户名.github.io/fruit-ninja-game/)
+1. 访问在线版本：[https://JasonWuyaocheng.github.io/fruit-ninja-game/](https://JasonWuyaocheng.github.io/fruit-ninja-game/)
 2. 选择控制模式
 3. 点击"开始游戏"
 4. 用鼠标/手指/手势切水果！
@@ -40,5 +40,6 @@
 - Web Audio API音效
 
 ---
+
 
 🎉 玩得开心！
